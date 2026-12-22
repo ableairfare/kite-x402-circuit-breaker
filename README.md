@@ -91,7 +91,12 @@ Run the included unit test suite:
 npx ts-node test/engine.test.ts
 ```
 
-All core state transitions and x402 payment handshakes are fully covered with deterministic assertions.
+All core state transitions and x402 payment handshakes are fully covered with deterministic assertions. The suite exits non-zero on the first failed assertion, so it can be wired directly into CI without extra test runners.
+
+Edge cases exercised by the suite include:
+* Malformed or missing `X-Payment-Receipt` headers are rejected without mutating breaker state.
+* Expired x402 challenges trip the circuit breaker and halt further settlement attempts.
+* Settlement amounts exceeding `settlementThreshold` are refused before any state anchor is written.
 
 ---
 
