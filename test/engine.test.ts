@@ -52,6 +52,17 @@ function runTests() {
     "verifyReceipt should reject requirements whose expiry has passed"
   );
 
+  // Test 2c: Receipt with mismatched payer must fail verification
+  const mismatchedPayerReceipt = {
+    ...receipt,
+    payer: "0x3333333333333333333333333333333333333333",
+  };
+  assert.strictEqual(
+    handler.verifyReceipt(mismatchedPayerReceipt, requirement),
+    false,
+    "verifyReceipt should reject receipts whose payer does not match the configured account"
+  );
+
   // Test 3: Verified operation processing
   const verifiedOp = engine.processOperation({ action: "paid_execution" }, receipt);
   assert.strictEqual(verifiedOp.status, "VERIFIED");
