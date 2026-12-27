@@ -33,8 +33,22 @@ export class X402CircuitBreaker {
       receipt,
     };
 
+    this.assertRecordInvariants(record);
     this.records.set(id, record);
     return record;
+  }
+
+  /**
+   * Edge-case guard: a VERIFIED record must always be backed by a receipt,
+   * and a record without a receipt must remain PENDING.
+   */
+  private assertRecordInvariants(record: ExecutionRecord): void {
+    if (record.status === "VERIFIED" && !record.receipt) {
+      throw new Error(`[X402CircuitBreaker] VERIFIED record ${record.id} is missing a receipt`);
+    }
+    if (record.status === "PENDING" && record.receipt) {
+      throw new Error(`[X402CircuitBreaker] PENDING record ${record.id} must not carry a receipt`);
+    }
   }
 
   public getRecord(id: string): ExecutionRecord | undefined {
