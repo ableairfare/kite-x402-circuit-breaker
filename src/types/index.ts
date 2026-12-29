@@ -1,6 +1,25 @@
 /**
  * Core Type Definitions for kite-x402-circuit-breaker
  * Compatible with KiteAI x402 Protocol Specifications (eip155:2368)
+ *
+ * This module contains the shared data contracts used across the library:
+ *
+ * - {@link X402PaymentRequirement} — what a payee advertises and a payer must settle.
+ * - {@link X402Receipt} — proof that a payment was settled, verified by the hub.
+ * - {@link AgentConfig} — per-agent runtime configuration for the circuit breaker.
+ * - {@link ExecutionRecord} — append-only audit trail of execution attempts.
+ *
+ * Typical flow:
+ * 1. A payee publishes an `X402PaymentRequirement` (single-use, bounded by `expiry`).
+ * 2. The payer settles the payment and produces an `X402Receipt`.
+ * 3. The hub verifies the receipt against the requirement, records an
+ *    `ExecutionRecord`, and accumulates spend against the agent's
+ *    `settlementThreshold` to decide whether to trip the circuit breaker.
+ *
+ * All monetary amounts are `bigint` values expressed in the smallest unit of the
+ * relevant token (e.g. wei); this library performs no decimal scaling. All
+ * timestamps are Unix timestamps in **seconds**, while timeouts are in
+ * **milliseconds**.
  */
 
 /**
@@ -9,6 +28,12 @@
  *
  * A requirement is single-use: `nonce` uniquely identifies it and `expiry`
  * bounds the window in which a matching receipt will be accepted.
+ *
+ * Invariants consumers should enforce:
+ * - `chainId` must agree with `network` (e.g. 2368 for `kite-testnet`).
+ * - `amount` must be a positive integer.
+ * - `expiry` is compared against the current time at verification; expired
+ *   requirements are rejected.
  */
 export interface X402PaymentRequirement {
   /** Payment scheme identifier. Always `"x402"` for this protocol. */
@@ -44,6 +69,10 @@ export interface X402PaymentRequirement {
  * Receipts are matched to their originating requirement by `receiptId` and are
  * treated as idempotent: re-verifying the same receipt must not double-count
  * spend against the circuit breaker threshold.
+ *
+ * Verification should confirm that `payer`, `payee`, and `amount` match the
+ * originating requirement, and that `signature` authenticates the payer over
+ * the receipt payload.
  */
 export interface X402Receipt {
   /** Unique identifier of this receipt, used for idempotent verification. */
@@ -70,6 +99,9 @@ export interface X402Receipt {
  *
  * One config instance corresponds to one agent; the breaker tracks cumulative
  * spend per `agentId` and trips once `settlementThreshold` is reached.
+ *
+ * Once tripped, the breaker rejects further payment attempts for the agent until
+ * it is explicitly reset, and those attempts are recorded with status `FAILED`.
  */
 export interface AgentConfig {
   /** Stable identifier for the agent, used in logs and execution records. */
@@ -81,6 +113,9 @@ export interface AgentConfig {
   /**
    * Cumulative spend (in base token units) that triggers the circuit breaker.
    * Compared against the sum of verified receipt amounts for this agent.
+   *
+   * The breaker trips when cumulative spend is greater than or equal to this
+   * threshold; set to `0n` to trip on the first verified settlement.
    */
   settlementThreshold: bigint;
   /**
@@ -94,7 +129,8 @@ export interface AgentConfig {
  * Audit record for a single payment execution attempt.
  *
  * Records are append-only and keyed by `id`; `receipt` is populated only after
- * the attempt transitions to `VERIFIED`.
+ * the attempt transitions to `VERIFIED`. Records with status `FAILED` never
+ * carry a receipt and must not contribute to cumulative spend.
  */
 export interface ExecutionRecord {
   /** Unique identifier for this execution attempt. */
