@@ -11,7 +11,21 @@ export class X402PaymentHandler {
   }
 
   /**
-   * Parse WWW-Authenticate header from HTTP 402 Payment Required response
+   * Parse a `WWW-Authenticate` header from an HTTP 402 Payment Required response.
+   *
+   * The header is expected to be a comma-separated list of `key=value` pairs,
+   * for example:
+   * `x402 payee=0xabc..., amount=1000, token=0xdef..., nonce=abc123, expiry=1700000000000`.
+   * Quoted values are accepted and surrounding quotes are stripped.
+   *
+   * Defaults applied when omitted: `scheme` is `"x402"`, `chainId` is `2368`,
+   * and `network` is `"kite-testnet"`.
+   *
+   * @param headerValue - Raw `WWW-Authenticate` header value.
+   * @returns The parsed payment requirement.
+   * @throws Error if the header is empty, `amount` is not an unsigned integer,
+   * `expiry` is not a finite integer, or required fields (`payee`, `amount`,
+   * `expiry`) are missing.
    */
   public parseChallenge(headerValue: string): X402PaymentRequirement {
     if (typeof headerValue !== "string" || headerValue.trim().length === 0) {
@@ -61,7 +75,16 @@ export class X402PaymentHandler {
   }
 
   /**
-   * Generates a signed cryptographic receipt satisfying the x402 challenge
+   * Generate a signed cryptographic receipt satisfying an x402 challenge.
+   *
+   * The receipt is signed with HMAC-SHA256 over a payload composed of the
+   * receipt id, payer account address, payee, amount, nonce, and timestamp.
+   * The returned receipt can be verified by the payee with {@link verifyReceipt}.
+   *
+   * @param req - Parsed payment requirement containing at least `payee`,
+   * `amount`, and `nonce`.
+   * @returns A signed receipt for the payment.
+   * @throws Error if `payee`, `amount`, or `nonce` is missing.
    */
   public generateReceipt(req: X402PaymentRequirement): X402Receipt {
     if (!req || !req.payee) {
@@ -90,7 +113,15 @@ export class X402PaymentHandler {
   }
 
   /**
-   * Verifies receipt authenticity on payee side
+   * Verify receipt authenticity on the payee side.
+   *
+   * Checks that the receipt payee matches the requirement payee
+   * (case-insensitively), that the receipt amount covers the required amount,
+   * that the requirement has not expired, and that a signature is present.
+   *
+   * @param receipt - Receipt produced by {@link generateReceipt}.
+   * @param req - Original payment requirement.
+   * @returns `true` if the receipt passes all validation checks, otherwise `false`.
    */
   public verifyReceipt(receipt: X402Receipt, req: X402PaymentRequirement): boolean {
     if (!receipt || !req) return false;
