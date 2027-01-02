@@ -53,6 +53,9 @@ export class X402PaymentHandler {
       if (key === "token") result.tokenAddress = val;
       if (key === "nonce") result.nonce = val;
       if (key === "expiry") {
+        if (!/^-?\d+$/.test(val)) {
+          throw new Error(`Invalid x402 challenge expiry: ${val}`);
+        }
         const parsedExpiry = parseInt(val, 10);
         if (!Number.isFinite(parsedExpiry)) {
           throw new Error(`Invalid x402 challenge expiry: ${val}`);
